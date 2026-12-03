@@ -63,17 +63,26 @@ applyLanguage(currentLang);
 
 const form = document.querySelector('#contactForm');
 const msg = document.querySelector('#formMsg');
-function encodeFormData(formData){ return new URLSearchParams(formData).toString(); }
+
+function encodeNetlifyForm(formData){
+  const params = new URLSearchParams();
+  for(const [key, value] of formData.entries()) params.append(key, value);
+  return params.toString();
+}
 
 if(form){
   form.addEventListener('submit', async e => {
     e.preventDefault();
     if(!form.reportValidity()) return;
+
     const button = form.querySelector('button[type="submit"]');
     button.disabled = true;
     button.textContent = translations[currentLang]['form.sending'];
     msg.textContent = '';
+
     const data = new FormData(form);
+    if(!data.get('form-name')) data.set('form-name', form.getAttribute('name') || 'juneai-contact');
+
     try{
       if(location.protocol === 'file:'){
         const entries = {};
@@ -82,9 +91,18 @@ if(form){
         list.push({...entries, submitted_at:new Date().toISOString()});
         localStorage.setItem('juneai_contact', JSON.stringify(list));
       }else{
-        const response = await fetch('/', {method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:encodeFormData(data)});
-        if(!response.ok) throw new Error('Submit failed');
+        const endpoint = form.getAttribute('action') || '/';
+        const response = await fetch(endpoint, {
+          method:'POST',
+          headers:{
+            'Content-Type':'application/x-www-form-urlencoded; charset=UTF-8',
+            'Accept':'text/html'
+          },
+          body:encodeNetlifyForm(data)
+        });
+        if(!response.ok) throw new Error(`Netlify form submission failed: ${response.status}`);
       }
+
       msg.textContent = translations[currentLang]['form.success'];
       form.reset();
     }catch(error){
